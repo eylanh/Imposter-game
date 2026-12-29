@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Imposter</title>
+<meta name="claude:search" content="A pass-the-phone party word game called Imposter for 3 to 20 players. Choose categories, let each player secretly see the topic, then find the one person who did not. Bold, simple screens for a phone, similar to Spyfall.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ece9f7;--ink:#211a45;--soft:#5b547d;--card:#fff;--accent:#ffcc33;--on:#211a45;--line:#c9c3e3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#19142f;--ink:#f3f0ff;--soft:#b3acd6;--card:#282047;--line:#4a4075}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#19142f;--ink:#f3f0ff;--soft:#b3acd6;--card:#282047;--line:#4a4075}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 1.05rem/1.4 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:30rem;margin:0 auto;padding:1.5rem 1.1rem 2.5rem}
+h1,h2{font-weight:800;line-height:1;margin:0 0 .6rem;overflow-wrap:anywhere}
+h1{font-size:3.4rem;letter-spacing:-.03em}
+h2{font-size:1.5rem;margin-top:1.8rem}
+p{color:var(--soft);margin:.4rem 0}
+button,input{font:inherit;color:var(--ink);border:2px solid var(--line);background:var(--card);border-radius:.7rem;min-height:3rem;padding:.55rem .9rem}
+button{cursor:pointer;font-weight:800}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+input{width:100%;margin-bottom:.5rem}
+.step{display:flex;align-items:center;gap:1rem}
+.step button{width:3.5rem;font-size:1.6rem}
+.step b{font-size:2.4rem;min-width:2.5ch;text-align:center}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.cats button[aria-pressed="true"],.go{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.go{width:100%;font-size:1.25rem;min-height:3.8rem;margin-top:1.2rem}
+.wide{width:100%;margin-top:.7rem}
+.center{text-align:center;min-height:80vh;display:flex;flex-direction:column;justify-content:center}
+.name{font-size:3.6rem}
+.secret{height:14rem;width:100%;margin-top:1.2rem;border-radius:1.4rem;font-size:2rem;overflow-wrap:anywhere;display:flex;flex-direction:column;align-items:center;justify-content:center}
+button.secret{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.secret.open{opacity:1;background:var(--card);border-color:var(--accent);color:var(--ink)}
+.bar{height:.4rem;width:70%;background:var(--accent);margin-top:1.2rem;border-radius:1rem;transform-origin:left;animation:drain 3s linear forwards}
+@keyframes drain{to{transform:scaleX(0)}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const CATS={
+"Sports":"Football,Basketball,Baseball,Soccer,Tennis,Golf,Volleyball,Rugby,Track and field,Swimming,Boxing,Ice hockey,Cricket,Gymnastics,Surfing,Skiing,Bowling,Badminton,Wrestling,Archery",
+"Hobbies":"Gardening,Painting,Knitting,Fishing,Photography,Baking,Birdwatching,Chess,Camping,Pottery,Woodworking,Video games,Stamp collecting,Dancing,Reading,Origami,Scrapbooking,Rock climbing,Karaoke,Astronomy",
+"Everyday objects":"Toothbrush,Umbrella,Keys,Wallet,Phone charger,Scissors,Pillow,Mirror,Spoon,Backpack,Remote control,Alarm clock,Towel,Stapler,Light bulb,Water bottle,Glasses,Broom,Pencil,Toaster",
+"Food and drinks":"Pizza,Tacos,Sushi,Hamburger,Pancakes,Ice cream,Spaghetti,Barbecue brisket,Salad,Chocolate,Popcorn,Coffee,Lemonade,Sweet tea,Smoothie,Donut,Avocado,Fried chicken,Soup,Watermelon",
+"Jobs":"Teacher,Doctor,Firefighter,Pilot,Chef,Farmer,Police officer,Dentist,Plumber,Electrician,Lawyer,Nurse,Barber,Astronaut,Librarian,Mail carrier,Architect,Lifeguard,Mechanic,Journalist",
+"Animals":"Elephant,Giraffe,Lion,Penguin,Dolphin,Kangaroo,Octopus,Owl,Shark,Panda,Crocodile,Rabbit,Horse,Eagle,Frog,Bat,Camel,Sloth,Armadillo,Flamingo",
+"Cities":"New York,Paris,London,Tokyo,Rome,Dubai,Sydney,Cairo,Rio de Janeiro,Toronto,Mexico City,Mumbai,Las Vegas,Venice,Dallas,Chicago,Hong Kong,Amsterdam,Barcelona,Istanbul",
+"Nature":"Volcano,Waterfall,Rainbow,Desert,Glacier,Rainforest,Thunderstorm,Coral reef,Canyon,Mountain,River,Cave,Tornado,Island,Northern lights,Ocean,Meadow,Swamp,Geyser,Sunset"};
+
+const app=document.getElementById("app");
+const names=Array(20).fill("");
+const picked=new Set();
+const used=new Set();
+let count=4,players=[],turn=0,topic="",category="",imposter=0,timer;
+
+const rand=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
+function el(tag,text,cls,onclick){
+  const e=document.createElement(tag);
+  if(text!=null)e.textContent=text;
+  if(cls)e.className=cls;
+  if(onclick)e.onclick=onclick;
+  return e;
+}
+function show(cls,...nodes){
+  clearTimeout(timer);
+  const box=el("div",null,cls);
+  box.append(...nodes);
+  app.replaceChildren(box);
+  scrollTo(0,0);
+}
+
+function setup(){
+  const inputs=el("div"),num=el("b",count);
+  const minus=el("button","−",null,()=>change(-1)),plus=el("button","+",null,()=>change(1));
+  minus.setAttribute("aria-label","Remove a player");
+  plus.setAttribute("aria-label","Add a player");
+  function drawNames(){
+    num.textContent=count;
+    minus.disabled=count<=3;plus.disabled=count>=20;
+    inputs.replaceChildren(...names.slice(0,count).map((v,i)=>{
+      const f=el("input");
+      f.value=v;f.maxLength=20;f.placeholder="Player "+(i+1);
+      f.setAttribute("aria-label","Name of player "+(i+1));
+      f.oninput=()=>names[i]=f.value;
+      return f;
+    }));
+  }
+  function change(d){count=Math.min(20,Math.max(3,count+d));drawNames()}
+  const stepper=el("div",null,"step");
+  stepper.append(minus,num,plus);
+  const start=el("button",null,"go",startRound);
+  const sync=()=>{start.disabled=!picked.size;start.textContent=picked.size?"Start game":"Pick a category to start"};
+  const grid=el("div",null,"cats");
+  Object.keys(CATS).forEach(c=>{
+    const b=el("button",c,null,()=>{
+      picked.has(c)?picked.delete(c):picked.add(c);
+      b.setAttribute("aria-pressed",picked.has(c));sync();
+    });
+    b.setAttribute("aria-pressed",picked.has(c));
+    grid.append(b);
+  });
+  drawNames();sync();
+  show("",el("h1","Imposter"),el("p","Everyone sees the secret topic except one player. Find out who."),
+    el("h2","Players"),stepper,el("p","3 to 20 players"),inputs,
+    el("h2","Categories"),el("p","Choose one or more."),grid,start);
+}
+
+function startRound(){
+  players=names.slice(0,count).map((n,i)=>n.trim()||"Player "+(i+1));
+  let pool=[...picked].flatMap(c=>CATS[c].split(",").map(t=>[c,t]));
+  let fresh=pool.filter(p=>!used.has(p[1]));
+  if(!fresh.length){pool.forEach(p=>used.delete(p[1]));fresh=pool}
+  [category,topic]=fresh[rand(fresh.length)];
+  used.add(topic);
+  imposter=rand(players.length);
+  turn=0;
+  pass();
+}
+
+function pass(){
+  const last=turn===players.length-1;
+  const next=el("button",last?"Everyone has seen it":"Pass to next player","wide",()=>{
+    if(last)ready();else{turn++;pass()}
+  });
+  next.disabled=true;
+  const card=el("button","Reveal topic","secret",()=>{
+    const open=el("div",turn===imposter?"You are the imposter":topic,"secret open");
+    open.setAttribute("role","status");
+    open.append(el("div",null,"bar"));
+    card.replaceWith(open);
+    next.disabled=true;
+    timer=setTimeout(()=>{open.replaceWith(card);next.disabled=false},3000);
+  });
+  show("center",el("p","Pass the device to"),el("h1",players[turn],"name"),
+    el("p","Make sure nobody else can see the screen."),card,next);
+}
+
+function ready(){
+  show("center",el("h1","Everyone’s ready"),
+    el("p","Take turns giving one clue about the topic. Then discuss and vote on who the imposter is."),
+    el("button","Start game play","go",play));
+}
+
+function play(){
+  show("center",el("h1","Find the imposter"),
+    el("p",players[rand(players.length)]+" gives the first clue."),
+    el("p","Reveal only after the group has voted. This ends the game."),
+    el("button","Reveal topic and imposter","go",end));
+}
+
+function end(){
+  show("center",el("p","The imposter was"),el("h1",players[imposter],"name"),
+    el("p","The topic was"),el("h1",topic),el("p","Category: "+category),
+    el("button","Play again with same players","go",startRound),
+    el("button","Change players or categories","wide",setup));
+}
+
+setup();
+</script>
+</body>
+</html>
